@@ -22,7 +22,7 @@ it("measures idle CPU", { timeout: 1_500_000, retry: 0 }, async () => {
         const c = await new Container(image).start();
         const startMs = Date.now() - t;
         const cpu = async () =>
-          Number((await c.exec(["cat", "/sys/fs/cgroup/cpu.stat"])).output.match(/usage_usec (\d+)/)![1]);
+          Number((await c.exec(["cat", "/sys/fs/cgroup/cpu.stat"])).output.match(/usage_usec (\d+)/)?.[1]);
         await sleep(5000);
         const [a, h, t0] = [await cpu(), host(), Date.now()];
         await sleep(30_000);
