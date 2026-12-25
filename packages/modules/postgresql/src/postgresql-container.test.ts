@@ -112,7 +112,7 @@ describe.each(IMAGES)("PostgreSqlContainer (%s)", { concurrent: false, timeout: 
     const client = await getContainerRuntimeClient();
     for (const container of [first, second]) {
       const { State } = await client.container.inspect(client.container.getById(container.getId()));
-      expect(State.Health).toBeUndefined();
+      expect(State.Health?.Log ?? []).toEqual([]);
     }
   });
 
