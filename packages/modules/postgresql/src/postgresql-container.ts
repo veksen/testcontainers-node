@@ -1,4 +1,11 @@
-import { AbstractStartedContainer, GenericContainer, log, type StartedTestContainer, Wait } from "testcontainers";
+import {
+  AbstractStartedContainer,
+  GenericContainer,
+  log,
+  type StartedTestContainer,
+  Wait,
+  type WaitStrategy,
+} from "testcontainers";
 
 const POSTGRES_PORT = 5432;
 const POSTGRES_SSL_PATH = "/tmp/testcontainers-node/postgres";
@@ -36,11 +43,11 @@ export class PostgreSqlContainer extends GenericContainer {
   private username = "test";
   private password = "test";
   private sslConfig?: PostgreSqlSslConfig;
+  private defaultWaitStrategy?: WaitStrategy;
 
   constructor(image: string) {
     super(image);
     this.withExposedPorts(POSTGRES_PORT);
-    this.withWaitStrategy(Wait.forAll([Wait.forHealthCheck(), Wait.forListeningPorts()]));
     this.withStartupTimeout(120_000);
   }
 
@@ -124,18 +131,25 @@ export class PostgreSqlContainer extends GenericContainer {
         ]);
       }
     }
-    if (!this.healthCheck) {
+    if (this.waitStrategy === this.defaultWaitStrategy) {
+      this.defaultWaitStrategy = Wait.forAll([
+        this.healthCheck ? Wait.forHealthCheck() : Wait.forSuccessfulCommand(this.getReadyCommand()),
+        Wait.forListeningPorts(),
+      ]);
+      this.withWaitStrategy(this.defaultWaitStrategy);
+    } else if (!this.healthCheck) {
       this.withHealthCheck({
-        test: [
-          "CMD-SHELL",
-          `PGPASSWORD=${this.password} pg_isready --host localhost --username ${this.username} --dbname ${this.database}`,
-        ],
+        test: ["CMD-SHELL", this.getReadyCommand()],
         interval: 250,
         timeout: 1000,
         retries: 1000,
       });
     }
     return new StartedPostgreSqlContainer(await super.start(), this.database, this.username, this.password);
+  }
+
+  private getReadyCommand(): string {
+    return `pg_isready --host localhost --username ${this.username} --dbname ${this.database}`;
   }
 }
 

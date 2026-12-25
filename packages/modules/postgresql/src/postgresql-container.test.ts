@@ -1,5 +1,6 @@
 import path from "node:path";
 import { Client } from "pg";
+import { getContainerRuntimeClient, Wait } from "testcontainers";
 import { PostgreSqlContainer } from "./postgresql-container";
 import { IMAGES } from "./test-helper";
 
@@ -101,6 +102,27 @@ describe.each(IMAGES)("PostgreSqlContainer (%s)", { concurrent: false, timeout: 
     expect(result.rows[0]).toEqual({ "?column?": 1 });
 
     await client.end();
+  });
+
+  it.concurrent("should not leave a health check running after start", async () => {
+    const postgres = new PostgreSqlContainer(image);
+    await using first = await postgres.start();
+    await using second = await postgres.start();
+
+    const client = await getContainerRuntimeClient();
+    for (const container of [first, second]) {
+      const { State } = await client.container.inspect(client.container.getById(container.getId()));
+      expect(State.Health).toBeUndefined();
+    }
+  });
+
+  it.concurrent("should support waiting for the health check explicitly", async () => {
+    await using container = await new PostgreSqlContainer(image).withWaitStrategy(Wait.forHealthCheck()).start();
+
+    const client = await getContainerRuntimeClient();
+    const { State } = await client.container.inspect(client.container.getById(container.getId()));
+
+    expect(State.Health?.Status).toBe("healthy");
   });
 
   it.concurrent("should allow custom healthcheck", async () => {
